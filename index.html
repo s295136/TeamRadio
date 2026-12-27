@@ -50,8 +50,10 @@ body.solo main{grid-template-columns:minmax(0,1fr);max-width:680px;gap:20px}
 <div class="two"><label>語速<input type="range" id="sp" min="0.7" max="1.4" step="0.01"></label><label>音高<input type="range" id="pi" min="0.85" max="1.2" step="0.01"></label></div>
 <label>聲音效果<select id="fx"><option value="0">關閉</option><option value="1">輕微</option><option value="2">明顯</option><option value="3">球場轉播（含觀眾聲）</option></select></label>
 <label class="ck"><input type="checkbox" id="fs" checked>字幕跟著語音逐句顯示</label>
-<div class="two"><button type="button" class="sec" id="gen">產生並試聽</button><button type="button" class="sec" id="wav">下載語音 WAV</button></div></div>
+</div>
 <label id="sl">字幕<input type="text" id="s" value="Come on, let's go!" maxlength="70"></label>
+<label class="ck"><input type="checkbox" id="xb" checked>加上開頭和結尾提示音</label>
+<div class="two" id="gw"><button type="button" class="sec" id="gen">產生並試聽</button><button type="button" class="sec" id="wav">下載語音 WAV</button></div>
 <h2 class="ex">圖片與名稱</h2>
 <label>圓形圖片（大頭貼、Logo 或去背圖）<input type="file" id="p" accept="image/*"></label>
 <div id="pt" hidden><fieldset><legend>圖片類型</legend><div class="fit"><label><input type="radio" name="k" value="photo" checked>大頭貼</label><label><input type="radio" name="k" value="logo">Logo</label><label><input type="radio" name="k" value="cut">去背圖</label></div></fieldset>
@@ -65,7 +67,7 @@ body.solo main{grid-template-columns:minmax(0,1fr);max-width:680px;gap:20px}
 <button class="go">播放</button>
 <h2 class="ex">匯出</h2>
 <div class="two"><label>畫面尺寸<select id="sz"><option value="1">1920 × 1080</option><option value="2">3840 × 2160</option></select></label><label>沒有聲音檔時的秒數<input type="number" id="len" min="1" max="60" step="0.5" value="3"></label></div>
-<div class="two"><label class="ck"><input type="checkbox" id="xs" checked>包含字幕</label><label class="ck"><input type="checkbox" id="xb" checked>包含提示音</label></div>
+<label class="ck"><input type="checkbox" id="xs" checked>包含字幕</label>
 <div class="two"><button type="button" class="go" id="mov">透明動畫 MOV</button><button type="button" class="sec" id="png">靜態圖 PNG</button></div>
 <p id="msg" role="status">按「播放」會先產生語音，再搭配動畫一起播放。圖片、文字和聲音都不會離開這台電腦。</p></form></main>
 <script>
@@ -95,7 +97,7 @@ async function plan(beep){ac??=new AudioContext();const p=await buf(D.beep[0]),q
  if(file)try{v=await ac.decodeAudioData(await file.arrayBuffer())}catch{throw Error('這個聲音檔無法解碼，請改用 MP3、WAV 或 M4A。')}
  const st=beep?.75:.1,L=v?v.duration:Math.min(60,Math.max(1,+$('len').value||3)),end=st+L;
  return{c:{own:1,ph:0,i:beep?.34:0,o:end+.45,d:end+(beep?q.duration+.3:.5),subs:sb?sb.map(s=>[s[0],s[1]+st,s[2]+st,0]):[[$('s').value,st,end-.05,0]],pk:v?peaks(v,st):[]},snd:[...(beep?[[p,0]]:[]),...(v?[[v,st]]:[]),...(beep?[[q,end+.1]]:[])]}}
-$('f').onsubmit=async e=>{e.preventDefault();const B=$('f').querySelector('.go');if(B.disabled)return;B.disabled=true;ac??=new AudioContext();await ac.resume();stop();let x;try{x=await plan(true)}catch(e){$('msg').textContent=e.message;return}finally{B.disabled=false}
+$('f').onsubmit=async e=>{e.preventDefault();const B=$('f').querySelector('.go');if(B.disabled)return;B.disabled=true;ac??=new AudioContext();await ac.resume();stop();let x;try{x=await plan($('xb').checked)}catch(e){$('msg').textContent=e.message;return}finally{B.disabled=false}
  own();show(null);document.querySelectorAll('li button').forEach(b=>b.removeAttribute('aria-current'));stop();cur={...x.c,t0:ac.currentTime+.05};x.snd.forEach(([b,t])=>at(b,cur.t0+t))};
 // ---- 文字轉英文語音（離線；引擎檔第一次使用時才載入）----
 const tts=()=>document.querySelector('[name=src]:checked').value==='tts';
@@ -137,9 +139,9 @@ async function speak(){const T=$('tx').value.trim(),x=role(),sp=+$('sp').value,p
  const b=await oc.startRendering(),d=b.getChannelData(0);let m=0;for(const v of d)m=Math.max(m,Math.abs(v));if(m)for(let i=0;i<d.length;i++)d[i]*=.42/m;
  say(`語音已產生，長 ${len.toFixed(1)} 秒。`);return made={key,b,subs}}
 const busy=async(b,fn)=>{b.disabled=true;try{await fn()}catch(e){say(e.message)}b.disabled=false};
-$('gen').onclick=()=>busy($('gen'),async()=>{ac??=new AudioContext();await ac.resume();stop();if(cur)cur.t0=null;const g=await speak();at(g.b,ac.currentTime+.05)});
-$('wav').onclick=()=>busy($('wav'),async()=>{ac??=new AudioContext();const d=(await speak()).b.getChannelData(0),p=new Int16Array(d.length),v=new DataView(new ArrayBuffer(44));d.forEach((x,i)=>p[i]=Math.max(-1,Math.min(1,x))*32767);const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+p.byteLength,1);w(8,'WAVEfmt ');v.setUint32(16,16,1);v.setUint16(20,1,1);v.setUint16(22,1,1);v.setUint32(24,48000,1);v.setUint32(28,96000,1);v.setUint16(32,2,1);v.setUint16(34,16,1);w(36,'data');v.setUint32(40,p.byteLength,1);save(new Blob([v,p]),'wav')});
-const srcUI=()=>{const t=tts();$('af').hidden=t;$('tt').hidden=!t;$('sl').hidden=t&&$('fs').checked};setRole();srcUI();document.querySelectorAll('[name=src]').forEach(e=>e.onchange=()=>{srcUI();preview()});$('fs').onchange=()=>{srcUI();preview()};$('tx').oninput=()=>preview();$('ro').onchange=()=>{setRole();preview()};
+$('gen').onclick=()=>busy($('gen'),async()=>{ac??=new AudioContext();await ac.resume();stop();if(cur)cur.t0=null;const x=await plan($('xb').checked),t0=ac.currentTime+.05;stop();x.snd.forEach(([b,t])=>at(b,t0+t))});
+$('wav').onclick=()=>busy($('wav'),async()=>{ac??=new AudioContext();const x=await plan($('xb').checked),oc=new OfflineAudioContext(1,Math.ceil(x.c.d*48000),48000);x.snd.forEach(([b,t])=>{const s=oc.createBufferSource();s.buffer=b;s.connect(oc.destination);s.start(t)});const d=(await oc.startRendering()).getChannelData(0),p=new Int16Array(d.length),v=new DataView(new ArrayBuffer(44));d.forEach((x,i)=>p[i]=Math.max(-1,Math.min(1,x))*32767);const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+p.byteLength,1);w(8,'WAVEfmt ');v.setUint32(16,16,1);v.setUint16(20,1,1);v.setUint16(22,1,1);v.setUint32(24,48000,1);v.setUint32(28,96000,1);v.setUint16(32,2,1);v.setUint16(34,16,1);w(36,'data');v.setUint32(40,p.byteLength,1);save(new Blob([v,p]),'wav')});
+const srcUI=()=>{const t=tts();$('af').hidden=t;$('gw').hidden=!t;$('tt').hidden=!t;$('sl').hidden=t&&$('fs').checked};setRole();srcUI();document.querySelectorAll('[name=src]').forEach(e=>e.onchange=()=>{srcUI();preview()});$('fs').onchange=()=>{srcUI();preview()};$('tx').oninput=()=>preview();$('ro').onchange=()=>{setRole();preview()};
 const preview=()=>{own();if(cur?.own&&cur.t0!=null)return;stop();show(null);document.querySelectorAll('li button').forEach(b=>b.removeAttribute('aria-current'));cur={own:1,ph:20,i:0,o:9,d:9,subs:[[tts()&&$('fs').checked?chunks(sents($('tx').value)[0]||'')[0]||'':$('s').value,0,9,0]],pk:[]};frame(1)};
 for(const i of['n','g','c1','c2','s'])$(i).oninput=preview;
 // 圓形圖片：座標以 118px 畫布為準，圓心 (59,59)、直徑 94
